@@ -38,12 +38,31 @@ It needs no API key, sends no prompt, and has no dependencies. Node.js 22.15 or 
 Each client keeps its own list of trusted certificates, so one can work while another fails on the
 same machine. llm-netcheck judges these separately, with your environment variables:
 
-| `--client` | Program | Trusts |
-| --- | --- | --- |
-| `node` | Node.js | its built-in list, plus `NODE_EXTRA_CA_CERTS` |
-| `httpx2` | Python `openai` 2.47+ and `anthropic` 1.0+ | the computer's certificates, or only `SSL_CERT_FILE` |
-| `httpx` | Python `httpx`, older `openai` and `anthropic` | a built-in list, or only `SSL_CERT_FILE` |
-| `requests` | Python `requests` | a built-in list, or only `REQUESTS_CA_BUNDLE` |
+| `--client` | Program | Trusts by default | Variable |
+| --- | --- | --- | --- |
+| `node` | Node.js | a built-in list | `NODE_EXTRA_CA_CERTS` **adds** to it |
+| `httpx2` | Python `openai` 2.47+ and `anthropic` 1.0+ | the computer's certificates | `SSL_CERT_FILE` **replaces** them |
+| `httpx` | Python `httpx`, older `openai` and `anthropic` | a built-in list | `SSL_CERT_FILE` **replaces** it |
+| `requests` | Python `requests` | a built-in list | `REQUESTS_CA_BUNDLE` **replaces** it |
+
+A variable that replaces needs a file with the public certificates too, or every site that is not
+inspected stops working.
+
+### Without a file: use the computer's certificates
+
+If IT has installed the company certificate on the computer, a program can use it from there:
+
+- **Node.js:** start it with `node --use-system-ca app.js` (22.15+), or set `NODE_USE_SYSTEM_CA=1`
+  (22.19+ or 24.6+).
+- **Python:** [`truststore`](https://github.com/sethmlarson/truststore) does it for `requests`,
+  `httpx` and others. Run `pip install truststore`, and put this at the start of your program:
+
+  ```python
+  import truststore
+  truststore.inject_into_ssl()
+  ```
+
+  `openai` 2.47+ and `anthropic` 1.0+ do not need it while `SSL_CERT_FILE` is unset.
 
 ### I set the variable and it still fails
 
@@ -64,8 +83,9 @@ same machine. llm-netcheck judges these separately, with your environment variab
 Python 3.13 turned on stricter certificate rules. Company root certificates have been reported to
 break them, from [Zscaler](https://github.com/urllib3/urllib3/issues/5110) and from
 [Netskope](https://github.com/netskopeoss/netskope-cli/issues/26). Then trusting the certificate is
-not enough. The lasting fix is a corrected certificate from IT. Until then, drop only the strict
-rules and keep verification on:
+not enough. The lasting fix is a corrected certificate from IT. Until then, on Windows and macOS try
+`truststore` first, as above: there the system verifies, without these rules. Elsewhere, drop only
+the strict rules and keep verification on:
 
 ```python
 import ssl, httpx2, openai

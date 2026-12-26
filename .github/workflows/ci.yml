@@ -75,6 +75,33 @@ jobs:
           ~/clients/bin/python test/clients.py openai anthropic httpx requests
           node -e "$NODE_FETCH"
           node bin/llm-netcheck.js
+          # The same file has to work on the way that nobody inspects.
+          unset HTTPS_PROXY
+          ~/clients/bin/python test/clients.py openai anthropic httpx requests
+          node -e "$NODE_FETCH"
+          node bin/llm-netcheck.js
+      - name: A file with only the company certificate works inspected and fails elsewhere
+        run: |
+          for name in NODE_EXTRA_CA_CERTS SSL_CERT_FILE REQUESTS_CA_BUNDLE; do
+            export "$name=$HOME/.mitmproxy/mitmproxy-ca-cert.pem"
+          done
+          ~/clients/bin/python test/clients.py openai anthropic httpx requests
+          node -e "$NODE_FETCH"
+          unset HTTPS_PROXY
+          ~/clients/bin/python test/clients.py
+          node -e "$NODE_FETCH" # This variable adds, the others replace.
+          code=0; node bin/llm-netcheck.js > out.txt || code=$?
+          cat out.txt
+          test $code = 1
+          grep 'SSL_CERT_FILE replaces the public certificates' out.txt
+          grep 'REQUESTS_CA_BUNDLE replaces the public certificates' out.txt
+      - name: Without a file, the computer's certificates work on both ways
+        run: |
+          both() { "$@" && env -u HTTPS_PROXY "$@"; }
+          both node --use-system-ca -e "$NODE_FETCH"
+          both env NODE_USE_SYSTEM_CA=1 node -e "$NODE_FETCH"
+          ~/clients/bin/pip install -q truststore
+          both ~/clients/bin/python -c "import truststore; truststore.inject_into_ssl(); import httpx, requests; print([c.get('https://api.openai.com/v1/models', timeout=20).status_code for c in (httpx, requests)])"
   old-certificates:
     # Company roots as reported for Zscaler and Netskope: trusted, and still refused by Python 3.13+.
     strategy:
