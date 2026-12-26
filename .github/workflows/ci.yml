@@ -59,6 +59,13 @@ jobs:
           test $code = 1
           grep 're-signed by "mitmproxy"' out.txt
           grep 'NODE_EXTRA_CA_CERTS=' out.txt
+      - name: Without NODE_USE_ENV_PROXY, Node.js goes around the proxy and works
+        run: |
+          unset NODE_USE_ENV_PROXY
+          node -e "$NODE_FETCH"
+          node bin/llm-netcheck.js --client node > out.txt
+          cat out.txt
+          grep 'connects directly, which works' out.txt
       - name: After the fix it prints, the clients work
         run: |
           node bin/llm-netcheck.js --save-ca "$PWD/company-ca.pem"

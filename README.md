@@ -30,7 +30,7 @@ It needs no API key, sends no prompt, and has no dependencies. Node.js 22.15 or 
 | The company certificate is trusted, but Python 3.13 and newer refuse its format | `Basic Constraints of CA cert not marked critical`, `CA cert does not include key usage extension` |
 | The browser has a proxy, the terminal does not | timeouts, `ENOTFOUND` |
 | The proxy wants a login, refuses the host, or is gone | `407`, `403`, `ECONNREFUSED` |
-| `HTTPS_PROXY` is set, but Node.js ignores it by default | `fetch failed` |
+| `HTTPS_PROXY` is set, but Node.js ignores it by default | `fetch failed`, or another certificate than `curl` gets |
 | A firewall drops the larger TLS hello of post-quantum key exchange, [as in this report](https://github.com/anomalyco/opencode/issues/60399) | it hangs, while `curl` works |
 | A block page answers in place of the API | `Unexpected token '<'` |
 | Something buffers the stream | the answer arrives all at once |
@@ -44,6 +44,20 @@ same machine. llm-netcheck judges these separately, with your environment variab
 | `httpx2` | Python `openai` 2.47+ and `anthropic` 1.0+ | the computer's certificates, or only `SSL_CERT_FILE` |
 | `httpx` | Python `httpx`, older `openai` and `anthropic` | a built-in list, or only `SSL_CERT_FILE` |
 | `requests` | Python `requests` | a built-in list, or only `REQUESTS_CA_BUNDLE` |
+
+### I set the variable and it still fails
+
+- **Set `NODE_EXTRA_CA_CERTS` before Node.js starts.** Node.js
+  [reads it once, at launch](https://nodejs.org/api/cli.html#node_extra_ca_certsfile). Setting
+  `process.env.NODE_EXTRA_CA_CERTS` in your code, or loading it with `dotenv`, does nothing. Put it in
+  the shell, the service file or the container.
+- **Test two hosts: one that the company inspects and one that it does not.** A file with only the
+  company certificate passes on the first and fails on the second. `--save-ca` writes a file that
+  works for both.
+
+  ```sh
+  npx llm-netcheck api.openai.com a-host-that-is-not-inspected.example
+  ```
 
 ### It worked in Python 3.12 and fails in 3.13
 

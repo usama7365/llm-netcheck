@@ -29,7 +29,7 @@ const explained = new Map();
 function print(report) {
   const time = report.ms === undefined ? '' : `, ${report.ms} ms`;
   console.log(`${MARK[report.status]} ${report.host}  ${report.route}${time}`);
-  if (report.inspectedBy && !report.problems.some(({ problem }) => problem === 'untrusted')) {
+  if (report.inspectedBy && !report.problems.some(({ problem }) => ['untrusted', 'node-route'].includes(problem))) {
     console.log(`     certificate signed by "${report.inspectedBy}", trusted by every client checked`);
   }
   for (const { detail, fixes } of report.problems) {

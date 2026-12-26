@@ -209,6 +209,35 @@ test('proxies: login, refusal, dead address, and Node.js ignoring them', async (
   assert.match(unset.problems[0].fixes[0], /^set HTTPS_PROXY=http:\/\/127/);
 });
 
+test('Node.js ignores the proxy, so its certificate is judged on the direct way', async () => {
+  const stores = machine([companyCa.pem]);
+  // The proxy inspects, the direct way does not.
+  const inspecting = { HTTPS_PROXY: await proxy({ to: companySite }) };
+  const fine = await probe(publicSite, inspecting, { stores });
+  assert.deepEqual(fine.trusted, { node: true, httpx2: true, httpx: false, requests: false });
+  assert.deepEqual(kinds(fine), ['untrusted', 'node-route']);
+  assert.doesNotMatch(fine.problems[0].detail, /Node\.js/);
+  assert.match(fine.problems[1].fixes.join(), /--save-ca.*NODE_EXTRA_CA_CERTS/);
+  const alone = await probe(publicSite, inspecting, { stores, only: ['node'] });
+  assert.deepEqual([alone.status, kinds(alone)], ['warn', ['node-route']]);
+  const told = await probe(publicSite, { ...inspecting, NODE_USE_ENV_PROXY: '1' }, { stores });
+  assert.equal(told.trusted.node, false);
+  assert.deepEqual(kinds(told), ['untrusted']);
+
+  // The direct way is inspected, the proxy is not.
+  const clean = { HTTPS_PROXY: await proxy({ to: publicSite }) };
+  const wrong = await probe(companySite, clean, { stores });
+  assert.deepEqual(wrong.trusted, { node: false, httpx2: true, httpx: true, requests: true });
+  assert.deepEqual([wrong.status, kinds(wrong)], ['fail', ['node-route']]);
+  assert.match(wrong.problems[0].detail, /directly.*"Example Corp Inspection"/);
+  assert.match(wrong.problems[0].fixes[0], /NODE_USE_ENV_PROXY=1/);
+  assert.equal((await probe(companySite, { ...clean, NODE_USE_ENV_PROXY: '1' }, { stores })).status, 'ok');
+
+  // Refused on both ways: one problem is enough.
+  const both = await probe(companySite, inspecting, { stores });
+  assert.deepEqual([both.trusted.node, kinds(both)], [false, ['untrusted']]);
+});
+
 /** Forward to a site, but let `drop` look at each first packet and cut the connection. */
 const firewall = (to, drop) => listen(createTcp((socket) => {
   socket.once('data', (hello) => {
