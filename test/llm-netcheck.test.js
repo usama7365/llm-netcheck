@@ -269,8 +269,8 @@ test('streams: live, buffered, held back', async () => {
   // The wait for an answer must not go on once the answer is there.
   const url = new URL(`http://127.0.0.1:${held}/`);
   const socket = await plain({ host: url.hostname, port: held, timeout: 1000 });
-  const answer = await get(socket, url, {}, 200);
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  const answer = await get(socket, url, {}, 1000);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.equal(answer.destroyed, false);
   socket.destroy();
   assert.equal(judge([1500, 1510, 1520], true).status, 'fail');

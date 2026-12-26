@@ -28,15 +28,17 @@ def anthropic_sdk():
     anthropic.Anthropic(api_key="wrong", max_retries=0, http_client=httpx2.Client(verify=verify)).models.list()
 
 
-def reaches(call):
+def reaches(name, call):
     try:
         call()
     except (openai.AuthenticationError, anthropic.AuthenticationError):
-        return True
+        pass
     except (openai.APIConnectionError, anthropic.APIConnectionError, httpx.TransportError,
             requests.exceptions.ConnectionError) as error:
-        print("  ", repr(error.__cause__ or error)[-160:])
+        reason = str(error.__cause__ or error).split("verify failed: ")[-1].split(" (_ssl")[0]
+        print(f"  {name:10} REFUSED    {reason}")
         return False
+    print(f"  {name:10} connected")
     return True
 
 
@@ -48,6 +50,7 @@ clients = {
 }
 if "--relaxed" in sys.argv:
     del clients["requests"]
-connected = {name for name, call in clients.items() if reaches(call)}
-print("Python", sys.version.split()[0], "connected:", sorted(connected), "expected:", sorted(expected))
-sys.exit(connected != expected)
+print("Python", sys.version.split()[0])
+connected = {name for name, call in clients.items() if reaches(name, call)}
+if connected != expected:
+    sys.exit(f"expected to connect: {sorted(expected)}")
