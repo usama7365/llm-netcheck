@@ -23,11 +23,11 @@ let companySite;
 const cleanup = [];
 
 /** Make a root certificate, and a certificate for localhost that it signed. */
-function authority(id, name) {
+function authority(id, name, constraints = 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign') {
   const at = (file) => join(folder, `${id}-${file}`);
   const run = (...args) => execFileSync('openssl', args, { stdio: 'pipe', cwd: folder });
   writeFileSync(at('ca.cnf'), '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n' +
-    `[dn]\nCN=${name}\n[ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n`);
+    `[dn]\nCN=${name}\n[ext]\n${constraints}\nsubjectKeyIdentifier=hash\n`);
   writeFileSync(at('leaf.cnf'), '[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=localhost\n');
   writeFileSync(at('leaf.ext'), 'subjectAltName=DNS:localhost,IP:127.0.0.1\nauthorityKeyIdentifier=keyid\n');
   run('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-config', at('ca.cnf'),
@@ -77,7 +77,7 @@ const machine = (company = [], node = []) => (type) => ({
   bundled: [publicCa.pem], system: [publicCa.pem, ...company], default: [publicCa.pem, ...node],
 })[type];
 const probe = (port, env = {}, options = {}) => check(`localhost:${port}`,
-  { env, stores: machine(), system: none, timeout: 1500, ...options });
+  { env, stores: machine(), system: none, timeout: 1500, platform: 'linux', ...options });
 const kinds = (report) => report.problems.map(({ problem }) => problem);
 
 before(async () => {
@@ -95,7 +95,7 @@ after(() => {
 test('a normal connection is fine', async () => {
   const report = await probe(publicSite);
   assert.deepEqual([report.status, report.route, report.http], ['ok', 'direct', 401]);
-  assert.deepEqual(report.trusted, { node: true, httpx: true, requests: true });
+  assert.deepEqual(report.trusted, { node: true, httpx2: true, httpx: true, requests: true });
 });
 
 test('TLS inspection: names the signer and every client that refuses it', async () => {
@@ -103,17 +103,19 @@ test('TLS inspection: names the signer and every client that refuses it', async 
   const report = await probe(companySite, {}, { stores });
   assert.equal(report.status, 'fail');
   assert.equal(report.inspectedBy, 'Example Corp Inspection');
-  assert.deepEqual(report.trusted, { node: false, httpx: false, requests: false });
+  // httpx2 asks the computer, where IT has installed the certificate.
+  assert.deepEqual(report.trusted, { node: false, httpx2: true, httpx: false, requests: false });
   assert.match(report.problems[0].fixes.join(), /--save-ca.*NODE_EXTRA_CA_CERTS.*SSL_CERT_FILE/);
   // Without the certificate in the system store, only IT can help.
   const missing = await probe(companySite);
   assert.doesNotMatch(missing.problems[0].fixes.join(), /--save-ca/);
+  assert.equal(missing.trusted.httpx2, false);
 });
 
 test('TLS inspection: the fix it prints works, client by client', async () => {
   const stores = machine([companyCa.pem], [companyCa.pem]);
   const half = await probe(companySite, { SSL_CERT_FILE: companyCa.file }, { stores });
-  assert.deepEqual(half.trusted, { node: true, httpx: true, requests: false });
+  assert.deepEqual(half.trusted, { node: true, httpx2: true, httpx: true, requests: false });
   assert.match(half.problems[0].detail, /not trusted by: Python requests$/);
   const done = await probe(companySite,
     { SSL_CERT_FILE: companyCa.file, REQUESTS_CA_BUNDLE: companyCa.file }, { stores });
@@ -125,11 +127,40 @@ test('TLS inspection: the fix it prints works, client by client', async () => {
 
 test('a CA file that replaces the public certificates', async () => {
   const report = await probe(publicSite, { SSL_CERT_FILE: companyCa.file });
-  assert.deepEqual(kinds(report), ['ca-replaced']);
+  assert.deepEqual(kinds(report), ['ca-replaced', 'ca-replaced']);
   assert.match(report.problems[0].detail, /^SSL_CERT_FILE replaces/);
   assert.deepEqual(kinds(await probe(publicSite, { REQUESTS_CA_BUNDLE: join(folder, 'no.pem') })),
     ['ca-file']);
   assert.equal((await probe(publicSite, { REQUESTS_CA_BUNDLE: folder })).status, 'ok');
+});
+
+test('certificates that Python 3.13 refuses, as Zscaler and Netskope roots have been reported', async () => {
+  const styles = {
+    'Basic Constraints that are not critical': 'basicConstraints=CA:TRUE\nkeyUsage=critical,keyCertSign',
+    'no Key Usage': 'basicConstraints=critical,CA:TRUE',
+  };
+  for (const [defect, constraints] of Object.entries(styles)) {
+    const old = authority(`old${defect.length}`, 'Old Company Root', constraints);
+    const port = await site(old.server);
+    const env = { SSL_CERT_FILE: old.file, REQUESTS_CA_BUNDLE: old.file };
+    const stores = machine([old.pem], [old.pem]);
+    const report = await probe(port, env, { stores });
+    assert.deepEqual([report.status, kinds(report)], ['warn', ['strict-python']]);
+    assert.match(report.problems[0].detail, new RegExp(`"Old Company Root" has ${defect}`));
+    // Windows and macOS verify for httpx2, without the strict rules.
+    const windows = await probe(port, {}, { stores, platform: 'win32', only: ['httpx2'] });
+    assert.equal(windows.status, 'ok');
+    const node = await probe(port, {}, { stores, only: ['node'] });
+    assert.equal(node.status, 'ok');
+  }
+  const good = await probe(companySite, { SSL_CERT_FILE: companyCa.file }, {
+    stores: machine([companyCa.pem], [companyCa.pem]), only: ['httpx'] });
+  assert.equal(good.status, 'ok');
+});
+
+test('a computer without system certificates', async () => {
+  const stores = (type) => (type === 'system' ? [companyCa.pem] : [publicCa.pem]);
+  assert.deepEqual(kinds(await probe(publicSite, {}, { stores })), ['no-system-ca']);
 });
 
 test('a certificate for another name is not blamed on inspection', async () => {

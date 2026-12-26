@@ -3,14 +3,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { check, DEFAULTS, target } from '../lib/check.js';
 import { serve, stream } from '../lib/stream.js';
-import { bundle } from '../lib/trust.js';
+import { bundle, CLIENTS } from '../lib/trust.js';
 
 const HELP = `Usage: llm-netcheck [host or https URL...] [options]
 
 Find out why AI tools cannot connect from this network, and how to fix it.
 Without a host it checks ${DEFAULTS.join(', ')}.
 
-  --client NAME     only judge these clients: node, httpx, requests; repeatable
+  --client NAME     only judge these clients: ${CLIENTS.join(', ')}; repeatable
   --save-ca FILE    write the public certificates plus those this computer trusts
   --stream URL      check that a server-sent event stream arrives live
   --serve PORT      run a test stream, to put behind a proxy and read with --stream
@@ -47,7 +47,7 @@ async function main() {
   const { values: options, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      client: { type: 'string', multiple: true, default: ['node', 'httpx', 'requests'] },
+      client: { type: 'string', multiple: true, default: CLIENTS },
       'save-ca': { type: 'string' },
       stream: { type: 'string' },
       serve: { type: 'string' },
@@ -72,7 +72,7 @@ async function main() {
   }
   const timeout = Number(options.timeout) * 1000;
   if (!(timeout > 0)) return usage('--timeout needs a number of seconds');
-  const wrong = options.client.find((name) => !['node', 'httpx', 'requests'].includes(name));
+  const wrong = options.client.find((name) => !CLIENTS.includes(name));
   if (wrong) return usage(`unknown client: ${wrong}`);
   if (options['save-ca']) {
     const pem = bundle();
