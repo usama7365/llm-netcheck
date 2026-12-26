@@ -1,0 +1,17 @@
+{
+  "name": "llm-netcheck",
+  "version": "0.1.0",
+  "description": "Why can't AI tools connect from this network? Finds TLS inspection, blocked proxies, buffered streams and post-quantum drops, and prints the fix.",
+  "keywords": ["llm", "proxy", "zscaler", "corporate-proxy", "certificate", "self-signed-certificate", "tls", "sse", "openai", "anthropic", "mcp", "cli"],
+  "homepage": "https://github.com/usama7365/llm-netcheck#readme",
+  "bugs": "https://github.com/usama7365/llm-netcheck/issues",
+  "repository": {"type": "git", "url": "git+https://github.com/usama7365/llm-netcheck.git"},
+  "license": "MIT",
+  "author": "Usama Aamir",
+  "type": "module",
+  "bin": {"llm-netcheck": "bin/llm-netcheck.js"},
+  "exports": "./lib/check.js",
+  "files": ["bin", "lib"],
+  "scripts": {"test": "node --test test/llm-netcheck.test.js"},
+  "engines": {"node": ">=22.15"}
+}
