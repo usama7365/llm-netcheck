@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { rootCertificates } from 'node:tls';
 import { fileURLToPath } from 'node:url';
+import { get, plain } from '../lib/connect.js';
 import { check, target } from '../lib/check.js';
 import { bypassed, envProxy, parseMac, parseWindows, show } from '../lib/proxy.js';
 import { judge, serve, stream } from '../lib/stream.js';
@@ -265,6 +266,13 @@ test('streams: live, buffered, held back', async () => {
     response.writeHead(200, { 'content-type': 'text/event-stream' }).flushHeaders();
   }));
   assert.match((await stream(`http://127.0.0.1:${held}/`, { env: {}, seconds: 1 })).detail, /holds/);
+  // The wait for an answer must not go on once the answer is there.
+  const url = new URL(`http://127.0.0.1:${held}/`);
+  const socket = await plain({ host: url.hostname, port: held, timeout: 1000 });
+  const answer = await get(socket, url, {}, 200);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(answer.destroyed, false);
+  socket.destroy();
   assert.equal(judge([1500, 1510, 1520], true).status, 'fail');
   assert.equal(judge([100], true).status, 'warn');
 });
