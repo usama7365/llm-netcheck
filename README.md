@@ -32,7 +32,7 @@ It needs no API key, sends no prompt, and has no dependencies. Node.js 22.15 or 
 
 | Problem | What you see without it |
 | --- | --- |
-| The company opens and re-signs TLS (Zscaler, Netskope and others), and your client does not trust it | `SELF_SIGNED_CERT_IN_CHAIN`, `CERTIFICATE_VERIFY_FAILED` |
+| The company opens and re-signs TLS (Zscaler, Netskope and others), and your client does not trust it | `SELF_SIGNED_CERT_IN_CHAIN`, `unable to verify the first certificate`, `CERTIFICATE_VERIFY_FAILED` |
 | `SSL_CERT_FILE` holds only the company certificate, so public sites stop working | `unable to get local issuer certificate` |
 | The browser has a proxy, the terminal does not | timeouts, `ENOTFOUND` |
 | The proxy wants a login, refuses the host, or is gone | `407`, `403`, `ECONNREFUSED` |

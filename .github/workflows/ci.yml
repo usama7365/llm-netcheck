@@ -17,8 +17,8 @@ jobs:
         node: [22, 24]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
@@ -34,8 +34,8 @@ jobs:
     env:
       NODE_FETCH: "fetch('https://api.openai.com/v1/models').then((r) => console.log('node', r.status), (e) => { console.log('node', e.cause?.code); process.exit(1); })"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - name: Put a TLS-inspecting proxy in the way
@@ -52,7 +52,9 @@ jobs:
           if node -e "$NODE_FETCH"; then exit 1; fi
           sudo cp ~/.mitmproxy/mitmproxy-ca-cert.pem /usr/local/share/ca-certificates/company.crt
           sudo update-ca-certificates
-          if node bin/llm-netcheck.js | tee out.txt; then exit 1; fi
+          code=0; node bin/llm-netcheck.js > out.txt || code=$?
+          cat out.txt
+          test $code = 1
           grep 're-signed by "mitmproxy"' out.txt
           grep 'NODE_EXTRA_CA_CERTS=' out.txt
       - name: After the fix it prints, the clients work

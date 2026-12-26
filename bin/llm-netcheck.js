@@ -23,6 +23,9 @@ No API key is used or needed. Exit codes: 0 fine, 1 problems found, 2 wrong usag
 
 const MARK = { ok: 'OK  ', warn: 'WARN', fail: 'FAIL' };
 
+/** Hosts behind the same proxy mostly share one problem: explain it once. */
+const explained = new Map();
+
 function print(report) {
   const time = report.ms === undefined ? '' : `, ${report.ms} ms`;
   console.log(`${MARK[report.status]} ${report.host}  ${report.route}${time}`);
@@ -30,6 +33,11 @@ function print(report) {
     console.log(`     certificate signed by "${report.inspectedBy}", trusted by every client checked`);
   }
   for (const { detail, fixes } of report.problems) {
+    if (fixes.length && explained.has(detail)) {
+      console.log(`     same problem as ${explained.get(detail)}`);
+      continue;
+    }
+    explained.set(detail, report.host);
     console.log(`     ${detail}`);
     for (const fix of fixes) console.log(`       -> ${fix}`);
   }
