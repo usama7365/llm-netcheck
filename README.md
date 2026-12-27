@@ -30,7 +30,8 @@ $env:NODE_OPTIONS = "--use-system-ca"; npx llm-netcheck          # Windows Power
 ```
 
 The certificate has to be installed on the computer. If you only have it as a file, set
-`NODE_EXTRA_CA_CERTS` to that file.
+`NODE_EXTRA_CA_CERTS` to that file. llm-netcheck gets the same setting, so its result for Node.js is
+true for programs that you start with it too. Without it, your own program still fails.
 
 ## What it finds
 
