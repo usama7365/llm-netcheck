@@ -21,6 +21,17 @@ npx llm-netcheck
 
 It needs no API key, sends no prompt, and has no dependencies. Node.js 22.15 or newer.
 
+**If `npx` itself fails with a certificate error,** the company certificate also blocks the download
+from npm. Let `npx` use the computer's certificates:
+
+```sh
+NODE_OPTIONS=--use-system-ca npx llm-netcheck                    # macOS, Linux
+$env:NODE_OPTIONS = "--use-system-ca"; npx llm-netcheck          # Windows PowerShell
+```
+
+The certificate has to be installed on the computer. If you only have it as a file, set
+`NODE_EXTRA_CA_CERTS` to that file.
+
 ## What it finds
 
 | Problem | What you see without it |
