@@ -66,6 +66,8 @@ If IT has installed the company certificate on the computer, a program can use i
 
 ### I set the variable and it still fails
 
+- **`NODE_USE_ENV_PROXY=1` needs Node.js 22.21+ or 24+.** Older versions ignore it, and `HTTPS_PROXY`
+  with it. llm-netcheck looks at the version it runs on, so run it with the Node.js of your program.
 - **Set `NODE_EXTRA_CA_CERTS` before Node.js starts.** Node.js
   [reads it once, at launch](https://nodejs.org/api/cli.html#node_extra_ca_certsfile). Setting
   `process.env.NODE_EXTRA_CA_CERTS` in your code, or loading it with `dotenv`, does nothing. Put it in

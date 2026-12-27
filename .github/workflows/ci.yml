@@ -114,6 +114,10 @@ jobs:
           export PATH="$OLDEST_NODE:$PATH"
           test "$(node --version)" = v22.15.0
           if node -e "$NODE_TUNNEL"; then exit 1; fi
+          # NODE_USE_ENV_PROXY=1 is set, but this version does not know it.
+          node bin/llm-netcheck.js --client node > out.txt
+          cat out.txt
+          grep 'does not know NODE_USE_ENV_PROXY.*connects directly, which works' out.txt
           node --use-system-ca -e "$NODE_TUNNEL"
           node --use-system-ca -e "$NODE_FETCH"
           export NODE_EXTRA_CA_CERTS="$HOME/.mitmproxy/mitmproxy-ca-cert.pem"

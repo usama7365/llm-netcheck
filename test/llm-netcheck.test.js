@@ -11,7 +11,7 @@ import { rootCertificates } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { get, plain } from '../lib/connect.js';
 import { check, target } from '../lib/check.js';
-import { bypassed, envProxy, parseMac, parseWindows, show } from '../lib/proxy.js';
+import { bypassed, envProxy, parseMac, parseWindows, readsProxy, show } from '../lib/proxy.js';
 import { judge, serve, stream } from '../lib/stream.js';
 
 const BIN = fileURLToPath(new URL('../bin/llm-netcheck.js', import.meta.url));
@@ -78,7 +78,7 @@ const machine = (company = [], node = []) => (type) => ({
   bundled: [publicCa.pem], system: [publicCa.pem, ...company], default: [publicCa.pem, ...node],
 })[type];
 const probe = (port, env = {}, options = {}) => check(`localhost:${port}`,
-  { env, stores: machine(), system: none, timeout: 1500, platform: 'linux', ...options });
+  { env, stores: machine(), system: none, timeout: 1500, platform: 'linux', node: '24.0.0', ...options });
 const kinds = (report) => report.problems.map(({ problem }) => problem);
 
 before(async () => {
@@ -167,7 +167,7 @@ test('a computer without system certificates', async () => {
 test('a certificate for another name is not blamed on inspection', async () => {
   const via = await proxy({ to: publicSite });
   const report = await check('other.example', { env: { HTTPS_PROXY: via, NODE_USE_ENV_PROXY: '1' },
-    stores: machine(), system: none, timeout: 1500 });
+    stores: machine(), system: none, timeout: 1500, node: '24.0.0' });
   assert.deepEqual(kinds(report), ['certificate']);
   assert.equal(report.inspectedBy, null);
 });
@@ -177,7 +177,7 @@ test('a block page in place of the API', async () => {
     response.writeHead(302, { location: 'https://block.example/?user=me' }).end();
   }));
   const report = await check('api.openai.com', { env: { HTTPS_PROXY: await proxy({ to: page }),
-    NODE_USE_ENV_PROXY: '1' }, stores: machine(), system: none, timeout: 1500 });
+    NODE_USE_ENV_PROXY: '1' }, stores: machine(), system: none, timeout: 1500, node: '24.0.0' });
   assert.equal(report.problems[0].problem, 'not-the-api');
   assert.match(report.problems[0].detail, /HTTP 302, sent to https:\/\/block\.example\/\)/);
 });
@@ -236,6 +236,32 @@ test('Node.js ignores the proxy, so its certificate is judged on the direct way'
   // Refused on both ways: one problem is enough.
   const both = await probe(companySite, inspecting, { stores });
   assert.deepEqual([both.trusted.node, kinds(both)], [false, ['untrusted']]);
+});
+
+test('an older Node.js ignores the proxy even when told to use it', async () => {
+  // Tried with the real versions.
+  assert.deepEqual(['22.15.0', '22.20.0', '22.21.0', '23.11.1', '24.0.0', '26.15.0'].map(readsProxy),
+    [false, false, true, false, true, true]);
+
+  const stores = machine([companyCa.pem]);
+  const told = async (to) => ({ HTTPS_PROXY: await proxy({ to }), NODE_USE_ENV_PROXY: '1' });
+  const node = '22.15.0';
+  const fine = await probe(publicSite, await told(companySite), { stores, node, only: ['node'] });
+  assert.deepEqual([fine.status, fine.trusted.node, kinds(fine)], ['warn', true, ['node-route']]);
+  assert.match(fine.problems[0].detail, /22\.15\.0 does not know NODE_USE_ENV_PROXY, so it ignores HTTPS_PROXY/);
+  const wrong = await probe(companySite, await told(publicSite), { stores, node });
+  assert.deepEqual([wrong.trusted.node, kinds(wrong)], [false, ['node-route']]);
+  assert.match(wrong.problems[0].fixes[0], /update Node\.js 22\.15\.0 to 22\.21\+/);
+  assert.deepEqual(kinds(await probe(1, await told(publicSite), { node })), ['node-proxy']);
+
+  // A dead proxy stops the other clients, but not this one.
+  const dead = { HTTPS_PROXY: 'http://127.0.0.1:1', NODE_USE_ENV_PROXY: '1' };
+  const alone = await probe(publicSite, dead, { node, only: ['node'] });
+  assert.deepEqual([alone.status, alone.route, alone.trusted.node, kinds(alone)],
+    ['warn', 'direct', true, ['node-proxy']]);
+  assert.deepEqual(kinds(await probe(publicSite, dead, { node })), ['proxy-down']);
+  assert.deepEqual(kinds(await probe(publicSite, dead, { only: ['node'] })), ['proxy-down']);
+  assert.deepEqual(kinds(await probe(1, dead, { node, only: ['node'] })), ['proxy-down']);
 });
 
 /** Forward to a site, but let `drop` look at each first packet and cut the connection. */
