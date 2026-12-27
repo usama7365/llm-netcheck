@@ -123,6 +123,21 @@ jobs:
           export NODE_EXTRA_CA_CERTS="$HOME/.mitmproxy/mitmproxy-ca-cert.pem"
           node -e "$NODE_TUNNEL"
           node -e "$NODE_FETCH"
+  truststore:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: truststore (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: pip install -q truststore httpx requests
+      - run: bash test/truststore.sh
+        shell: bash
   old-certificates:
     # Company roots as reported for Zscaler and Netskope: trusted, and still refused by Python 3.13+.
     strategy:

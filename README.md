@@ -86,8 +86,8 @@ Python 3.13 turned on stricter certificate rules. Company root certificates have
 break them, from [Zscaler](https://github.com/urllib3/urllib3/issues/5110) and from
 [Netskope](https://github.com/netskopeoss/netskope-cli/issues/26). Then trusting the certificate is
 not enough. The lasting fix is a corrected certificate from IT. Until then, on Windows and macOS try
-`truststore` first, as above: there the system verifies, without these rules. Elsewhere, drop only
-the strict rules and keep verification on:
+`truststore` first, as above: there the system verifies, without these rules. On Linux it does not
+help, because OpenSSL still verifies. There, drop only the strict rules and keep verification on:
 
 ```python
 import ssl, httpx2, openai
