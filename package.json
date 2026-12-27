@@ -1,6 +1,6 @@
 {
   "name": "llm-netcheck",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Why can't AI tools connect from this network? Finds TLS inspection, blocked proxies, buffered streams and post-quantum drops, and prints the fix.",
   "keywords": [
     "llm",
