@@ -37,6 +37,10 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
+          node-version: 22.15.0
+      - run: echo "OLDEST_NODE=$(dirname "$(which node)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v5
+        with:
           node-version: 24
       - name: Put a TLS-inspecting proxy in the way
         run: |
@@ -102,14 +106,12 @@ jobs:
           both env NODE_USE_SYSTEM_CA=1 node -e "$NODE_FETCH"
           ~/clients/bin/pip install -q truststore
           both ~/clients/bin/python -c "import truststore; truststore.inject_into_ssl(); import httpx, requests; print([c.get('https://api.openai.com/v1/models', timeout=20).status_code for c in (httpx, requests)])"
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22.15.0
       - name: The oldest supported Node.js trusts the same certificates on both ways
         env:
           # This version cannot send fetch through a proxy, so open the tunnel by hand.
           NODE_TUNNEL: "require('http').request({ port: 8080, method: 'CONNECT', path: 'api.openai.com:443' }).on('connect', (r, socket) => require('tls').connect({ socket, servername: 'api.openai.com' }, () => { console.log('tunnel trusted'); process.exit(); }).on('error', (e) => { console.log('tunnel', e.code); process.exit(1); })).end()"
         run: |
+          export PATH="$OLDEST_NODE:$PATH"
           test "$(node --version)" = v22.15.0
           if node -e "$NODE_TUNNEL"; then exit 1; fi
           node --use-system-ca -e "$NODE_TUNNEL"
